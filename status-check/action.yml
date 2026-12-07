@@ -1,0 +1,15 @@
+name: status-check
+description: Fail unless every job in `needs` succeeded
+inputs:
+  needs:
+    description: The calling job's `toJSON(needs)`
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+      run: |
+        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+        jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null

@@ -1,0 +1,41 @@
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+name: "CI"
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pass when every job succeeded
+        uses: ./status-check
+        with:
+          needs: '{"a": {"result": "success"}, "b": {"result": "success"}}'
+      - name: Fail when a job was skipped
+        id: skipped
+        continue-on-error: true
+        uses: ./status-check
+        with:
+          needs: '{"a": {"result": "success"}, "b": {"result": "skipped"}}'
+      - name: Check that the skipped case failed
+        if: steps.skipped.outcome != 'failure'
+        run: exit 1
+
+  status-check:
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./status-check
+        with:
+          needs: ${{ toJSON(needs) }}
