@@ -1,0 +1,45 @@
+name: go-benchmark
+description: Run Go benchmarks on two commits on the same machine and fail when the new one is worse
+inputs:
+  base:
+    description: The commit to compare with
+    required: true
+  setup:
+    description: A command to run in the checkout of the base before its benchmarks
+    default: ""
+  count:
+    description: How many times to run each benchmark on each commit
+    default: "6"
+  max-time-ratio:
+    description: Fail when the time grows by more than this ratio
+    default: "1.5"
+  max-allocs-ratio:
+    description: Fail when the number of allocations grows by more than this ratio
+    default: "1.1"
+  working-directory:
+    description: The directory of the module
+    default: .
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ inputs.base }}
+        SETUP: ${{ inputs.setup }}
+        COUNT: ${{ inputs.count }}
+        MAX_TIME_RATIO: ${{ inputs.max-time-ratio }}
+        MAX_ALLOCS_RATIO: ${{ inputs.max-allocs-ratio }}
+      run: |
+        git cat-file -e "$BASE^{commit}" 2> /dev/null || git fetch --quiet --depth 1 origin "$BASE"
+        dir=$(mktemp -d)
+        module="$dir/base/$(git rev-parse --show-prefix)"
+        git worktree add --quiet --detach "$dir/base" "$BASE"
+        trap 'git worktree remove --force "$dir/base"' EXIT
+        (cd "$module" && bash -euo pipefail -c "$SETUP")
+        bench() { go test -run '^$' -bench . -benchmem ./...; }
+        for _ in $(seq "$COUNT"); do
+          (cd "$module" && bench) >> "$dir/base.txt"
+          bench >> "$dir/head.txt"
+        done
+        python3 "$GITHUB_ACTION_PATH/compare.py" "$dir/base.txt" "$dir/head.txt" "$MAX_TIME_RATIO" "$MAX_ALLOCS_RATIO" | tee -a "$GITHUB_STEP_SUMMARY"

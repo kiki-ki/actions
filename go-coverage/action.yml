@@ -1,0 +1,27 @@
+name: go-coverage
+description: Measure the test coverage of a Go module and fail when it is below a minimum
+inputs:
+  minimum:
+    description: The lowest percentage that passes
+    default: "0"
+  working-directory:
+    description: The directory of the module
+    default: .
+outputs:
+  percent:
+    description: The coverage of all packages, such as 95.3
+    value: ${{ steps.measure.outputs.percent }}
+runs:
+  using: composite
+  steps:
+    - id: measure
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MINIMUM: ${{ inputs.minimum }}
+      run: |
+        go test -coverpkg=./... -coverprofile="$RUNNER_TEMP/coverage.out" ./...
+        percent=$(go tool cover -func="$RUNNER_TEMP/coverage.out" | awk '/^total:/ { sub("%", "", $NF); print $NF }')
+        echo "percent=$percent" >> "$GITHUB_OUTPUT"
+        echo "Coverage: $percent% (minimum: $MINIMUM%)" | tee -a "$GITHUB_STEP_SUMMARY"
+        awk -v percent="$percent" -v minimum="$MINIMUM" 'BEGIN { exit percent + 0 < minimum + 0 }'

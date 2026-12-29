@@ -1,0 +1,5 @@
+pkg: example.com/a
+BenchmarkA-8 10 100 ns/op 5 B/op 100 allocs/op
+BenchmarkA-8 10 900 ns/op 5 B/op 100 allocs/op
+BenchmarkA-8 10 110 ns/op 5 B/op 100 allocs/op
+BenchmarkOld-8 10 1 ns/op 0 B/op 0 allocs/op

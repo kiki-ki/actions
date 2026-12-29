@@ -1,0 +1,34 @@
+name: badge
+description: Write the data of a shields.io badge to a branch of the calling repository
+inputs:
+  name:
+    description: The name of the file, without .json
+    required: true
+  label:
+    description: The left side of the badge
+    required: true
+  message:
+    description: The right side of the badge
+    required: true
+  color:
+    description: A color that shields.io knows
+    default: brightgreen
+  branch:
+    description: The branch that holds only badges. It is created when it does not exist
+    default: badges
+  token:
+    description: A token that can write the contents of the repository
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        LABEL: ${{ inputs.label }}
+        MESSAGE: ${{ inputs.message }}
+        COLOR: ${{ inputs.color }}
+        BRANCH: ${{ inputs.branch }}
+        TOKEN: ${{ inputs.token }}
+        REMOTE: ${{ github.server_url }}/${{ github.repository }}
+      run: bash "$GITHUB_ACTION_PATH/write.sh"

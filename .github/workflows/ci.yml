@@ -28,10 +28,75 @@ jobs:
         if: steps.skipped.outcome != 'failure'
         run: exit 1
 
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Pass when the coverage is high enough
+        id: coverage
+        uses: ./go-coverage
+        with:
+          minimum: 80
+          working-directory: testdata/module
+      - name: Check the measured coverage
+        env:
+          PERCENT: ${{ steps.coverage.outputs.percent }}
+        run: test "$PERCENT" = 80.0
+      - name: Fail when the coverage is too low
+        id: low
+        continue-on-error: true
+        uses: ./go-coverage
+        with:
+          minimum: 80.1
+          working-directory: testdata/module
+      - name: Check that the low coverage failed
+        if: steps.low.outcome != 'failure'
+        run: exit 1
+      - name: Pass when the benchmarks are about the same
+        uses: ./go-benchmark
+        with:
+          base: ${{ github.sha }}
+          setup: test -f go.mod
+          count: 2
+          max-time-ratio: 10
+          working-directory: testdata/module
+      - name: Fail when a benchmark is worse
+        run: |
+          python3 go-benchmark/compare.py testdata/base.txt testdata/same.txt 1.5 1.1
+          for worse in more-allocs slower; do
+            if python3 go-benchmark/compare.py testdata/base.txt "testdata/$worse.txt" 1.5 1.1; then exit 1; fi
+          done
+
+  badge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the branch, then update it
+        env:
+          NAME: coverage
+          LABEL: coverage
+          COLOR: brightgreen
+          BRANCH: badges
+          TOKEN: unused
+          REMOTE: ${{ runner.temp }}/remote.git
+        run: |
+          git init --quiet --bare "$REMOTE"
+          for message in 80% 80% 81%; do MESSAGE=$message bash badge/write.sh; done
+          test "$(git -C "$REMOTE" show badges:coverage.json | jq -r .message)" = 81%
+          test "$(git -C "$REMOTE" rev-list --count badges)" = 2
+
   status-check:
     runs-on: ubuntu-latest
     if: always()
-    needs: [test]
+    needs: [test, go, badge]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
